@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Shift Scheduler</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@400;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --amber:  #F59E0B;
+    --orange: #EA580C;
+    --deep:   #7C2D12;
+    --shadow: 0 8px 40px rgba(124,45,18,0.22);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: 'DM Sans', sans-serif; overflow-x: hidden; }
+
+  .screen {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transition: opacity .4s ease, transform .4s ease;
+    transform: translateY(28px);
+    z-index: 0;
+  }
+  .screen.active { opacity: 1; pointer-events: all; transform: translateY(0); z-index: 10; }
+
+  #screen-grid {
+    background: linear-gradient(145deg, #FEF3C7 0%, #FDE68A 28%, #FCA949 62%, #EA580C 100%);
+    padding: 20px 14px 28px;
+    overflow-y: auto;
+    justify-content: flex-start;
+    align-items: center;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+    width: 100%;
+    max-width: 400px;
+    padding-top: 16px;
+  }
+  @media (min-width: 680px) {
+    .grid { grid-template-columns: repeat(3, 1fr); max-width: 900px; gap: 20px; }
+  }
+
+  .card {
+    position: relative;
+    border-radius: 20px;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    aspect-ratio: 4/3;
+    background: #b96a1e;
+    transition: transform .26s ease, box-shadow .26s ease;
+  }
+  @media (min-width: 680px) { .card { aspect-ratio: 3/4; } }
+  .card:hover  { transform: translateY(-5px) scale(1.02); box-shadow: 0 18px 50px rgba(124,45,18,0.34); }
+  .card:active { transform: scale(.97); }
+
+  .card-img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    object-position: center top;
+    display: block;
+    transition: transform .5s ease;
+  }
+  .card:hover .card-img { transform: scale(1.07); }
+
+  .card-overlay {
+    position: absolute; inset: 0;
+    background: linear-gradient(to top,
+      rgba(90,25,5,0.80) 0%,
+      rgba(180,60,10,0.15) 38%,
+      transparent 62%);
+  }
+
+  .card-footer {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 12px 12px 14px;
+    display: flex; align-items: center; gap: 9px;
+  }
+
+  .card-icon {
+    width: 36px; height: 36px; min-width: 36px;
+    background: var(--amber);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.25rem;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+    flex-shrink: 0;
+  }
+
+  .card-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    line-height: 1.2;
+  }
+
+  #screen-shift {
+    background: linear-gradient(155deg, #FEF9C3 0%, #FDE68A 38%, #F59E0B 72%, #B45309 100%);
+    padding: 24px;
+    gap: 42px;
+  }
+
+  .shift-icon-big {
+    width: 82px; height: 82px;
+    background: linear-gradient(135deg, var(--amber), var(--orange));
+    border-radius: 24px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.5rem;
+    box-shadow: 0 8px 28px rgba(180,83,9,0.38);
+  }
+
+  .shift-buttons {
+    display: flex; flex-direction: column; gap: 18px;
+    width: 100%; max-width: 340px;
+  }
+
+  .shift-btn {
+    display: flex; align-items: center; gap: 16px;
+    padding: 20px 26px;
+    border-radius: 18px;
+    border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1.1rem; font-weight: 600;
+    transition: transform .22s ease, box-shadow .22s ease;
+  }
+  .shift-btn:hover  { transform: translateY(-4px); }
+  .shift-btn:active { transform: scale(.97); }
+
+  .btn-day {
+    background: linear-gradient(135deg, #FDE68A, #F59E0B, #EA580C);
+    color: var(--deep);
+    box-shadow: 0 6px 26px rgba(245,158,11,0.45);
+  }
+  .btn-night {
+    background: linear-gradient(135deg, #1E1B4B, #312E81, #4338CA);
+    color: #E0E7FF;
+    box-shadow: 0 6px 26px rgba(67,56,202,0.4);
+  }
+  .btn-emoji { font-size: 2rem; line-height: 1; }
+  .btn-label { flex: 1; text-align: left; }
+  .btn-label small { display: block; font-size: .74rem; font-weight: 400; opacity: .7; margin-top: 2px; }
+
+  #screen-form {
+    background: linear-gradient(155deg, #FFF7ED 0%, #FDE68A 48%, #F97316 100%);
+    padding: 28px 20px;
+    gap: 30px;
+  }
+
+  .shift-badge { font-size: 3.2rem; line-height: 1; }
+
+  .form-card {
+    background: rgba(255,255,255,0.60);
+    border: 1.5px solid rgba(255,255,255,0.75);
+    border-radius: 22px;
+    padding: 26px 20px;
+    width: 100%; max-width: 370px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 8px 36px rgba(180,83,9,0.12);
+    display: flex; flex-direction: column; gap: 16px;
+  }
+
+  .field-row {
+    display: flex; align-items: center;
+    background: rgba(255,255,255,0.82);
+    border: 1.5px solid rgba(234,88,12,0.2);
+    border-radius: 13px;
+    overflow: hidden;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .field-row:focus-within {
+    border-color: var(--orange);
+    box-shadow: 0 0 0 3px rgba(234,88,12,0.13);
+  }
+
+  .field-icon-btn {
+    padding: 0 13px; height: 50px;
+    background: none; border: none; cursor: pointer;
+    font-size: 1.3rem; line-height: 1; color: var(--orange);
+    display: flex; align-items: center;
+    transition: transform .2s;
+  }
+  .field-icon-btn:hover { transform: scale(1.2); }
+
+  .field-input {
+    flex: 1;
+    padding: 13px 13px 13px 0;
+    border: none; background: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: .98rem; color: #3B1A06;
+    outline: none;
+  }
+  .field-input::placeholder { color: rgba(124,45,18,0.38); }
+
+  .confirm-btn {
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--amber), var(--orange));
+    border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.5rem; color: #fff;
+    align-self: center;
+    box-shadow: 0 6px 22px rgba(234,88,12,0.4);
+    transition: transform .22s ease, box-shadow .22s ease;
+    margin-top: 4px;
+  }
+  .confirm-btn:hover  { transform: scale(1.12) translateY(-3px); box-shadow: 0 10px 30px rgba(234,88,12,0.5); }
+  .confirm-btn:active { transform: scale(.94); }
+
+  #screen-success {
+    background: linear-gradient(145deg, #FEF3C7, #FDE68A 38%, #FCA949 68%, #EA580C 100%);
+    gap: 28px; padding: 24px;
+  }
+
+  .success-ring {
+    width: 150px; height: 150px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #fff 0%, #FDE68A 100%);
+    box-shadow: 0 14px 60px rgba(234,88,12,0.35);
+    display: flex; align-items: center; justify-content: center;
+    animation: popIn .5s cubic-bezier(.34,1.56,.64,1) both;
+  }
+  .success-ring span { font-size: 4.4rem; animation: popIn .55s .12s cubic-bezier(.34,1.56,.64,1) both; }
+  @keyframes popIn { from { transform:scale(0); opacity:0; } to { transform:scale(1); opacity:1; } }
+
+  .back-btn {
+    position: absolute; top: 18px; left: 18px;
+    background: rgba(255,255,255,0.28);
+    border: 1.5px solid rgba(255,255,255,0.4);
+    color: var(--deep);
+    padding: 8px 16px;
+    border-radius: 50px;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: .85rem; font-weight: 500;
+    backdrop-filter: blur(8px);
+    transition: background .2s;
+    z-index: 20;
+  }
+  .back-btn:hover { background: rgba(255,255,255,0.42); }
+
+  .restart-btn {
+    padding: 13px 34px;
+    border-radius: 50px;
+    background: var(--deep);
+    color: #FDE68A;
+    border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: .93rem; font-weight: 600;
+    box-shadow: 0 5px 20px rgba(124,45,18,0.28);
+    transition: background .2s, transform .2s;
+  }
+  .restart-btn:hover { background: #9A3412; transform: translateY(-2px); }
+</style>
+</head>
+<body>
+
+<!-- SCREEN 1 — GRID -->
+<div id="screen-grid" class="screen active">
+  <div class="grid" id="profession-grid"></div>
+</div>
+
+<!-- SCREEN 2 — SHIFT -->
+<div id="screen-shift" class="screen">
+  <button class="back-btn" onclick="goTo('screen-grid')">← Back</button>
+  <div class="shift-icon-big" id="shift-icon">🏗️</div>
+  <div class="shift-buttons">
+    <button class="shift-btn btn-day" onclick="selectShift('day')">
+      <span class="btn-emoji">☀️</span>
+      <div class="btn-label">Day Shift<small>07:00 – 19:00</small></div>
+    </button>
+    <button class="shift-btn btn-night" onclick="selectShift('night')">
+      <span class="btn-emoji">🌙</span>
+      <div class="btn-label">Night Shift<small>19:00 – 07:00</small></div>
+    </button>
+  </div>
+</div>
+
+<!-- SCREEN 3 — FORM -->
+<div id="screen-form" class="screen">
+  <button class="back-btn" onclick="goTo('screen-shift')">← Back</button>
+  <span class="shift-badge" id="form-badge">☀️</span>
+  <div class="form-card">
+    <div class="field-row">
+      <button class="field-icon-btn" onclick="fillName()" title="Auto-fill name">👤</button>
+      <input class="field-input" id="input-name" type="text" placeholder="Name…"/>
+    </div>
+    <div class="field-row">
+      <button class="field-icon-btn" onclick="fillEmail()" title="Auto-fill email">✉️</button>
+      <input class="field-input" id="input-email" type="text" placeholder="Email…"/>
+    </div>
+    <button class="confirm-btn" onclick="submitForm()">✓</button>
+  </div>
+</div>
+
+<!-- SCREEN 4 — SUCCESS -->
+<div id="screen-success" class="screen">
+  <div class="success-ring"><span>✅</span></div>
+  <button class="restart-btn" onclick="restart()">Start Over</button>
+</div>
+
+<script>
+const PROFESSIONS = [
+  { name:'Builder',    icon:'🏗️', img:'https://i.ibb.co/LzqsjK0S/5b8d8c75254d0c3a1bee5db241af2a89.jpg' },
+  { name:'Caregiver',  icon:'🤲',  img:'https://i.ibb.co/VYQgVWM0/26b89e89f98818c9eb31b4e5afe7e81e.jpg' },
+  { name:'Chef',       icon:'👨‍🍳', img:'https://i.ibb.co/Z6Bb33hc/681d6cf257560d18ba1109b3db2eaacc.jpg' },
+  { name:'Pilot',      icon:'✈️',  img:'https://i.ibb.co/mCQT765s/e93003408d0a20de3bf76d43d709958b.jpg' },
+  { name:'Oil Worker', icon:'⛽',  img:'https://i.ibb.co/XZVzytYr/5a3871db86c62d6473c5f15b0333dc0f.jpg' },
+  { name:'Doctor',     icon:'🩺',  img:'https://i.ibb.co/nMNbpH09/fab00efed15151ee843e1e2b0d716dcd.jpg' },
+];
+
+const ANNA_NAME  = 'Anna';
+const ANNA_EMAIL = 'anna.marchenko@gmail.com';
+let sel = {};
+
+const grid = document.getElementById('profession-grid');
+PROFESSIONS.forEach(p => {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.innerHTML = `
+    <img class="card-img" alt="${p.name}" referrerpolicy="no-referrer"/>
+    <div class="card-overlay"></div>
+    <div class="card-footer">
+      <div class="card-icon">${p.icon}</div>
+      <div class="card-name">${p.name}</div>
+    </div>`;
+  const img = c.querySelector('img');
+  img.src = p.img;
+  img.onerror = () => {
+    img.style.display = 'none';
+    c.style.background = 'linear-gradient(135deg,#F59E0B,#EA580C)';
+  };
+  c.addEventListener('click', () => pickProfession(p));
+  grid.appendChild(c);
+});
+
+function goTo(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function pickProfession(p) {
+  sel.profession = p;
+  document.getElementById('shift-icon').textContent = p.icon;
+  goTo('screen-shift');
+}
+
+function selectShift(shift) {
+  sel.shift = shift;
+  document.getElementById('form-badge').textContent = shift === 'day' ? '☀️' : '🌙';
+  document.getElementById('input-name').value  = '';
+  document.getElementById('input-email').value = '';
+  goTo('screen-form');
+}
+
+function fillName() {
+  const el = document.getElementById('input-name');
+  el.value = ANNA_NAME;
+  flash(el);
+}
+
+function fillEmail() {
+  const el = document.getElementById('input-email');
+  const half = Math.ceil(ANNA_EMAIL.length / 2);
+  const visible = ANNA_EMAIL.slice(0, half);
+  const hidden  = '*'.repeat(ANNA_EMAIL.length - half);
+  el.value = visible + hidden;
+  flash(el);
+}
+
+function flash(el) {
+  el.style.transition = 'color .3s';
+  el.style.color = '#EA580C';
+  setTimeout(() => el.style.color = '', 700);
+}
+
+function submitForm() { goTo('screen-success'); }
+function restart()    { sel = {}; goTo('screen-grid'); }
+</script>
+</body>
+</html>
